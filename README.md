@@ -2,11 +2,11 @@
 
 [**Download the latest release**](https://github.com/matthewjrallen/isolate/releases/latest)
 
-Isolate is a native macOS menu bar utility. Click its viewfinder icon to keep the focused window and temporarily minimise other eligible windows, including windows from the same app. Click again to restore them. Isolate runs offline and keeps window references in memory for the duration of the session.
+Isolate is a native macOS menu bar utility. Click its viewfinder icon to keep the focused window and temporarily minimise other eligible windows, including windows from the same app. Click again to restore them. Window management works offline and keeps window references in memory for the duration of the session.
 
 ## Install from Finder
 
-Isolate runs on **macOS 15 or later** on Apple silicon and Intel Macs. The Universal downloads are standalone apps for both architectures. Use a GitHub account with access to this private repository to download them.
+Isolate runs on **macOS 15 or later** on Apple silicon and Intel Macs. The Universal downloads are standalone apps for both architectures and are available from GitHub Releases without signing in.
 
 ### DMG
 
@@ -25,7 +25,7 @@ Isolate releases use ad hoc signing and are distributed without Apple notarisati
 
 ### Update or uninstall
 
-- **Update** — Choose **Quit Isolate** from its right-click menu so it can restore any affected windows. Install the latest copy in the same Applications folder and choose **Replace** in Finder. If macOS asks for permission again, use **Isolate Settings → Permissions** to approve the new copy.
+- **Install the first Sparkle-enabled release** — Download Isolate 0.3.0 once it is available, quit your existing copy, and replace it in Applications using Finder. Earlier versions use manual installation. If macOS asks for permission again, use **Isolate Settings → Permissions** to approve the new copy.
 - **Uninstall** — Turn off **Launch at Login** and choose **Quit Isolate**. Move Isolate from Applications to the Bin and remove its entry from the permission pane listed below.
 
 ## Use Isolate
@@ -33,6 +33,12 @@ Isolate releases use ad hoc signing and are distributed without Apple notarisati
 1. Focus an app window and left-click the viewfinder in the menu bar. The centre dot indicates that Isolate is active.
 2. Left-click again to restore the windows Isolate minimised. A window opened while isolation is active stays available.
 3. Right-click the icon and choose **Settings…** to configure **Launch at Login** or check **Permissions**. Press **⌘,** while Isolate is active to reopen Settings. The right-click menu also lets you toggle isolation, check **About Isolate**, and quit. A dash next to **Launch at Login** means macOS needs approval in **System Settings → General → Login Items**. [Apple’s Service Management documentation](https://developer.apple.com/documentation/servicemanagement/smappservice)
+
+### Software updates
+
+Choose **Check for Updates…** from the menu bar or **Settings → Updates**. Sparkle shows the version and release notes, and lets you install, defer or skip it. If you opt in to automatic checking, you can enable automatic downloading and installation separately. Installation is off by default. Isolate restores the windows it minimised before it lets an update quit the app. If restoration is blocked, recover the windows and then retry the update.
+
+Sparkle fetches the signed appcast and downloads signed update ZIPs from GitHub. Isolate sends no system profile, analytics or telemetry. If an update fails, keep the existing copy and try again later. You can also quit Isolate and replace it from the latest DMG in Finder. macOS may ask you to reapprove window control or the login item after a change to an ad hoc signature.
 
 ### Allow window management
 
@@ -56,6 +62,7 @@ The tab checks `AXIsProcessTrusted()` when it opens, when apps switch, and once 
 | `Sources/Isolate/MenuBar`, `Sources/Isolate/Views` | Native status item, context menu and About panel |
 | `Sources/Isolate/Permissions`, `Sources/Isolate/Preferences` | Version-aware permission guidance, local preferences and Launch at Login |
 | `Sources/Isolate/WindowManagement` | Window discovery, Accessibility calls and isolation state on a serial background queue |
+| `Sources/Isolate/Updates` | Sparkle controller, update preferences and safe termination policy |
 | `Resources`, `Scripts` | Bundle metadata, Finder layout, icon generation, and build, test and release scripts |
 | `Tests/IsolateTests` | Session and window-matching tests |
 | `.github/workflows/release.yml` | Builds, validates and publishes a release when a version tag is pushed |
@@ -79,6 +86,7 @@ The tab checks `AXIsProcessTrusted()` when it opens, when apps switch, and once 
 Use Apple’s Command Line Tools or Xcode with Swift 6 and the macOS 15 SDK or later. Verify the selected toolchain with `xcode-select -p`, `swift --version`, and `xcrun --sdk macosx --show-sdk-version`. If the standalone tools are missing, request Apple’s installer with `xcode-select --install`.
 
 ```sh
+swift package resolve
 ./Scripts/build.sh                # Host architecture at dist/Isolate.app
 ./Scripts/build.sh --universal    # Apple silicon and Intel at the same path
 open dist/Isolate.app
@@ -92,11 +100,13 @@ Developers can also install the local build with `./Scripts/install.sh` and laun
 ./Scripts/release.sh
 ```
 
-The script runs the tests and builds the Universal app. It validates the signature and macOS deployment target in both slices, mounts the DMG, extracts the ZIP, and rechecks the app in each. The bundle, DMG, ZIP, and `SHA256SUMS.txt` appear under `dist/releases/v<version>/`. To verify both downloads, save them next to `SHA256SUMS.txt` and run `shasum -a 256 -c SHA256SUMS.txt` from that folder.
+The script runs the tests and builds the Universal app with its Sparkle framework and helpers. It validates code signatures and architecture slices, mounts the DMG, extracts the ZIP, and rechecks the app in each. The bundle, DMG, ZIP, and `SHA256SUMS.txt` appear under `dist/releases/v<version>/`. To verify both downloads, save them next to `SHA256SUMS.txt` and run `shasum -a 256 -c SHA256SUMS.txt` from that folder.
 
 `Resources/InstallerLayout.dsstore` holds the DMG’s Finder window size and icon positions. To change the layout, arrange the app and Applications shortcut on a writable staging volume in Finder, close the window, and copy that volume’s `.DS_Store` to the fixture. The release script applies it without launching Finder on the build machine. To add Developer ID distribution later, sign with hardened runtime in `Scripts/build.sh`, then notarise and staple before packaging in `Scripts/release.sh`.
 
-For a future release, update `CFBundleShortVersionString` and `CFBundleVersion` in `Resources/Info.plist` and update `Resources/ReleaseNotes.md`. Validate with `./Scripts/release.sh`, then commit the source changes. With a GitHub account that has permission to push to the repository and update workflows, run the following commands.
+Set up the protected `SPARKLE_PRIVATE_KEY` Actions secret before pushing the first Sparkle-enabled tag. For key backup, signing, validation, and release recovery steps, see [Developer update documentation](docs/SoftwareUpdates.md).
+
+For each release, increase `CFBundleShortVersionString` and the integer `CFBundleVersion` in `Resources/Info.plist`. Update `CHANGELOG.md` and `Resources/ReleaseNotes.md`, validate with `./Scripts/release.sh`, and commit the source changes. With approval to publish, push the branch and tag.
 
 ```sh
 tag="v$(plutil -extract CFBundleShortVersionString raw -o - Resources/Info.plist)"
@@ -105,7 +115,7 @@ git push origin main
 git push origin "refs/tags/$tag"
 ```
 
-GitHub Actions publishes the release and uploads both archives and checksums after the `v*` tag is pushed. The tag must match the app version. The local script only prepares and validates artifacts. If Git prompts for authentication and you use GitHub CLI, run `gh auth login` and `gh auth setup-git`. [GitHub CLI authentication](https://cli.github.com/manual/gh_auth_login)
+GitHub Actions signs the update ZIP and appcast for a stable `v*` tag that matches the packaged version. It publishes the release in this repository, verifies anonymous downloads, and advances the signed feed on the `stable` branch last. The workflow creates the feed branch on the first publication. Local packaging prepares artifacts for review.
 
 ## Testing
 
@@ -113,12 +123,13 @@ GitHub Actions publishes the release and uploads both archives and checksums aft
 ./Scripts/test.sh
 ```
 
-The automated tests cover isolation state, window matching, and the permission version boundaries at macOS 26, 27.0, 27.2, and 27.3. The checklist below covers behaviour that requires a graphical macOS session. In particular, the requesting-app picker, the optional per-app grant, and any restart requirement still need testing on macOS 27.3 or later.
+The automated tests cover isolation state, window matching, permission version boundaries, updater configuration and the update quit policy. The [isolated update test](docs/SoftwareUpdates.md#test-an-update-safely) exercises Sparkle with a signed loopback feed and temporary bundles. The checklist below covers behaviour that requires a graphical macOS session. In particular, the requesting-app picker, the optional per-app grant, and any restart requirement still need testing on macOS 27.3 or later.
 
 - [ ] Download the DMG and ZIP from GitHub. Inspect the DMG layout in Finder and drag the app to Applications. Extract the ZIP with Archive Utility and verify it can be installed the same way.
 - [ ] Open the downloaded app from Applications and check the Gatekeeper flow. Repeat startup on an Intel Mac and on macOS 15 when available.
 - [ ] Launch a fresh installed copy without permission and verify that Permissions opens once. Close it and relaunch, then click to isolate and verify that Permissions reopens without moving windows or displaying a system prompt.
-- [ ] Open Settings from the context menu and with **⌘,** while Isolate is active. Check there is one fixed-size window, both tabs work, the menu bar icon and About stay available, and no Dock icon appears. Verify light and dark mode.
+- [ ] Open Settings from the context menu and with **⌘,** while Isolate is active. Check there is one fixed-size window, all three tabs work, the menu bar icon and About stay available, and no Dock icon appears. Verify light and dark mode.
+- [ ] Use **Check for Updates…** in both places. Verify the installed version, consent and automatic-install toggles, native up-to-date and error dialogs, release notes, defer or skip, and the Release History link. Test a real update while there are minimised windows and check Accessibility and Launch at Login after relaunch.
 - [ ] On macOS 15–26 and 27.0–27.2, click the permission button and confirm it opens the matching pane. Drag the icon into the list from both installation locations. Test **Show in Finder** and confirm that the dragged file is the same `.app`.
 - [ ] On macOS 27.3 or later, test a clean install, an existing grant, and the Privacy & Security fallback. Pick Isolate and limit it to one app. Check that it manages that app, leaves unapproved apps alone, and recovers from denial without requesting full-device access.
 - [ ] Grant and revoke access while the Permissions tab is open and after returning from System Settings. If the status stays stale, try restarting. Verify that the restart action keeps Isolate open when it still has windows to restore.

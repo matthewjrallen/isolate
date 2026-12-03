@@ -56,7 +56,7 @@ check_app() {
         built_minimum="$(/usr/bin/vtool -arch "$arch" -show-build "$executable" | /usr/bin/awk '$1 == "minos" {print $2}')"
         [[ "$built_minimum" == "$minimum_os" ]] || fail "$arch targets macOS $built_minimum instead of $minimum_os."
     done
-    /usr/bin/codesign --verify --strict --all-architectures --test-requirement '= identifier "com.isolate.macos"' "$app"
+    ./Scripts/check-sparkle.sh "$app"
 }
 
 output="$stage/output"

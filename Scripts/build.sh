@@ -44,14 +44,45 @@ trap '/bin/rm -rf -- "$stage"' EXIT
 trap 'exit 1' HUP INT TERM
 
 app="$stage/Isolate.app"
-/bin/mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$stage/Isolate.iconset"
+framework="$app/Contents/Frameworks/Sparkle.framework"
+sparkle_package="$root/.build/artifacts/sparkle/Sparkle"
+sparkle_source="$sparkle_package/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"
+if [[ ! -d "$sparkle_source" ]]; then
+    printf 'The pinned Sparkle framework is missing. Run swift package resolve and retry.\n' >&2
+    exit 1
+fi
+/bin/mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks" "$stage/Isolate.iconset"
 /usr/bin/install -m 755 "$binary_dir/Isolate" "$app/Contents/MacOS/Isolate"
 /usr/bin/install -m 644 Resources/Info.plist "$app/Contents/Info.plist"
+/usr/bin/ditto "$sparkle_source" "$framework"
+/usr/bin/install -m 644 "$sparkle_package/LICENSE" "$app/Contents/Resources/Sparkle-LICENSE.txt"
 /usr/bin/swift Scripts/GenerateIcon.swift "$stage/Isolate.iconset"
 /usr/bin/iconutil --convert icns --output "$app/Contents/Resources/Isolate.icns" "$stage/Isolate.iconset"
 
+plist="$app/Contents/Info.plist"
+if [[ -n ${ISOLATE_UPDATE_FEED_URL:-} ]]; then
+    /usr/bin/plutil -replace SUFeedURL -string "$ISOLATE_UPDATE_FEED_URL" "$plist"
+fi
+if [[ -n ${ISOLATE_SPARKLE_PUBLIC_KEY:-} ]]; then
+    /usr/bin/plutil -replace SUPublicEDKey -string "$ISOLATE_SPARKLE_PUBLIC_KEY" "$plist"
+fi
+if [[ ${ISOLATE_REQUIRE_UPDATES:-0} == 1 ]]; then
+    public_key="$(/usr/bin/plutil -extract SUPublicEDKey raw -o - "$plist")"
+    feed_url="$(/usr/bin/plutil -extract SUFeedURL raw -o - "$plist")"
+    if [[ ! "$public_key" =~ ^[A-Za-z0-9+/]{43}=$ || "$feed_url" != https://* ]]; then
+        printf 'Release builds require a Sparkle public key and HTTPS feed URL.\n' >&2
+        exit 1
+    fi
+fi
+
 # A Developer ID release would use hardened runtime and timestamped signing here.
-/usr/bin/codesign --force --sign - --timestamp=none "$app"
-/usr/bin/codesign --verify --strict --all-architectures "$app"
+sign=(/usr/bin/codesign --force --sign - --timestamp=none)
+version="$framework/Versions/Current"
+for nested in "$version/Autoupdate" "$version/Updater.app" "$version/XPCServices/Installer.xpc" "$version/XPCServices/Downloader.xpc"; do
+    "${sign[@]}" "$nested"
+done
+"${sign[@]}" "$version"
+"${sign[@]}" "$app"
+./Scripts/check-sparkle.sh "$app"
 /usr/bin/swift Scripts/PublishBundle.swift "$app" "$destination"
 printf 'Built %s\n' "$destination"

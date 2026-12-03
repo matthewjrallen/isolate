@@ -5,6 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let windowManager = WindowManager()
     private let permission = WindowPermission()
     private let loginItem = LaunchAtLogin()
+    private let updates = SoftwareUpdates()
     private var menuBar: StatusMenu?
     private var settings: SettingsWindow?
     private var settingsShortcut: Any?
@@ -20,6 +21,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onToggle: { [weak self] in self?.toggle() },
             onSettings: { [weak self] in self?.showSettings() },
             onLoginChange: { [weak self] in self?.settings?.refresh() },
+            onCheckForUpdates: { [weak self] in self?.updates.checkForUpdates() },
+            canCheckForUpdates: { [weak self] in self?.updates.canRequestUpdateCheck ?? false },
             onQuit: { NSApp.terminate(nil) }
         )
         menuBar?.needsPermission = !permission.refresh()
@@ -37,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferences.hasSeenPermissionSetup = true
             if !permission.isGranted { showSettings(.permissions) }
         }
+        updates.start()
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
@@ -51,8 +55,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func showSettings(_ tab: SettingsTab? = nil) {
         guard !isTerminating else { return }
         if settings == nil {
-            settings = SettingsWindow(permission: permission, loginItem: loginItem) { [weak self] in
+            settings = SettingsWindow(permission: permission, loginItem: loginItem, updates: updates) { [weak self] in
                 guard let self, !isTerminating else { return }
+                if updates.updateMayInstall {
+                    let alert = NSAlert()
+                    alert.messageText = "An update is in progress"
+                    alert.informativeText = "Finish the update before restarting Isolate from Permissions settings."
+                    alert.runModal()
+                    return
+                }
                 restartRequested = true
                 NSApp.terminate(nil)
             }
@@ -109,7 +120,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menuBar?.needsRestoreRetry = result.pendingCount > 0
 
             let shouldQuit: Bool
-            if restartRequested {
+            if UpdateTerminationPolicy.defersTermination(pendingWindows: result.pendingCount, updateMayInstall: updates.updateMayInstall) {
+                deferUpdate(with: result)
+                shouldQuit = false
+            } else if restartRequested && !updates.updateMayInstall {
                 shouldQuit = await restart(afterRestoring: result)
             } else {
                 shouldQuit = result.pendingCount == 0 || confirmQuit(with: result)
@@ -123,6 +137,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sender.reply(toApplicationShouldTerminate: shouldQuit)
         }
         return .terminateLater
+    }
+
+    private func deferUpdate(with result: WindowManager.Report) {
+        let alert = NSAlert()
+        alert.messageText = "Restore your windows before updating"
+        alert.informativeText = recoveryHelp(for: result)
+        NSApp.activate()
+        alert.runModal()
     }
 
     private func restart(afterRestoring result: WindowManager.Report) async -> Bool {

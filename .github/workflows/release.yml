@@ -6,14 +6,14 @@ name: Release Isolate
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: isolate-stable-release
   cancel-in-progress: false
 
 jobs:
-  release:
+  package:
     runs-on: macos-26
     timeout-minutes: 20
     steps:
@@ -22,18 +22,47 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Resolve the pinned Sparkle package
+        run: swift package --force-resolved-versions resolve
+
       - name: Test, build, and verify the installers
+        env:
+          ISOLATE_REQUIRE_UPDATES: '1'
         run: ./Scripts/release.sh "$GITHUB_REF_NAME"
 
-      - name: Publish the GitHub Release
+      - name: Preserve validated installers for the publication job
+        uses: actions/upload-artifact@v4
+        with:
+          name: isolate-release-installers
+          if-no-files-found: error
+          path: |
+            dist/releases/${{ github.ref_name }}/*.dmg
+            dist/releases/${{ github.ref_name }}/*.zip
+            dist/releases/${{ github.ref_name }}/SHA256SUMS.txt
+
+  publish:
+    needs: package
+    runs-on: macos-26
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the tagged source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Download the exact installers validated by the build job
+        uses: actions/download-artifact@v4
+        with:
+          name: isolate-release-installers
+          path: dist/releases/${{ github.ref_name }}
+
+      - name: Resolve the official Sparkle signing tools
+        run: ./Scripts/sparkle-tools.sh
+
+      - name: Sign and publish the release and stable appcast
         env:
-          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: |
-          release_dir="dist/releases/$GITHUB_REF_NAME"
-          base="Isolate-$GITHUB_REF_NAME-universal"
-          gh release create "$GITHUB_REF_NAME" \
-            "$release_dir/$base.dmg" \
-            "$release_dir/$base.zip" \
-            "$release_dir/SHA256SUMS.txt" \
-            --verify-tag --title "Isolate $GITHUB_REF_NAME" --notes-file Resources/ReleaseNotes.md
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: ./Scripts/publish-sparkle-release.sh "$GITHUB_REF_NAME"

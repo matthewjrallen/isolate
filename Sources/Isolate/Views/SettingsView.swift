@@ -5,6 +5,7 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var state: SettingsState
     let permission: WindowPermission
+    let updates: SoftwareUpdates
     let onRestart: () -> Void
     let updateWindowLevel: () -> Void
 
@@ -15,6 +16,7 @@ struct SettingsView: View {
         TabView(selection: $state.tab) {
             Tab("General", systemImage: "gear", value: .general) { general }
             Tab("Permissions", systemImage: "lock.shield", value: .permissions) { permissions }
+            Tab("Updates", systemImage: "arrow.clockwise", value: .updates) { UpdatesSettingsView(updates: updates) }
         }
         .padding(12)
         .onChange(of: state.tab) { updateWindowLevel() }

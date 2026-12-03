@@ -8,11 +8,14 @@ final class StatusMenu: NSObject {
     private let permission: PermissionCompatibility
     private let onToggle: () -> Void
     private let onSettings: () -> Void
+    private let onCheckForUpdates: () -> Void
+    private let canCheckForUpdates: () -> Bool
     private let onLoginChange: () -> Void
     private let onQuit: () -> Void
     private var toggleItem: NSMenuItem!
     private var loginMenuItem: NSMenuItem!
     private var aboutItem: NSMenuItem!
+    private var checkForUpdatesItem: NSMenuItem!
 
     var isActive = false { didSet { updatePresentation() } }
     var isBusy = false { didSet { updatePresentation() } }
@@ -20,12 +23,15 @@ final class StatusMenu: NSObject {
     var needsRestoreRetry = false { didSet { updatePresentation() } }
 
     init(loginItem: LaunchAtLogin, permission: PermissionCompatibility, onToggle: @escaping () -> Void,
-         onSettings: @escaping () -> Void, onLoginChange: @escaping () -> Void, onQuit: @escaping () -> Void) {
+         onSettings: @escaping () -> Void, onLoginChange: @escaping () -> Void,
+         onCheckForUpdates: @escaping () -> Void, canCheckForUpdates: @escaping () -> Bool, onQuit: @escaping () -> Void) {
         self.loginItem = loginItem
         self.permission = permission
         self.onToggle = onToggle
         self.onSettings = onSettings
         self.onLoginChange = onLoginChange
+        self.onCheckForUpdates = onCheckForUpdates
+        self.canCheckForUpdates = canCheckForUpdates
         self.onQuit = onQuit
         super.init()
 
@@ -35,6 +41,7 @@ final class StatusMenu: NSObject {
         loginMenuItem = addItem("Launch at Login", action: #selector(toggleLogin))
         menu.addItem(.separator())
         addItem("Settings…", action: #selector(showSettings)).keyEquivalent = ","
+        checkForUpdatesItem = addItem("Check for Updates…", action: #selector(checkForUpdates))
         aboutItem = addItem("About Isolate", action: #selector(showAbout))
         _ = addItem("Quit Isolate", action: #selector(quit))
 
@@ -84,6 +91,7 @@ final class StatusMenu: NSObject {
         guard let button = statusItem.button else { return }
         if NSApp.currentEvent?.type == .rightMouseUp || NSApp.currentEvent?.modifierFlags.contains(.control) == true {
             loginMenuItem.state = loginItem.menuState
+            checkForUpdatesItem.isEnabled = canCheckForUpdates()
             let y = button.isFlipped ? button.bounds.maxY : button.bounds.minY
             button.highlight(true)
             menu.popUp(positioning: nil, at: NSPoint(x: button.bounds.minX, y: y), in: button)
@@ -99,6 +107,7 @@ final class StatusMenu: NSObject {
         onLoginChange()
     }
     @objc private func showSettings() { onSettings() }
+    @objc private func checkForUpdates() { onCheckForUpdates() }
     @objc private func showAbout() { AboutPanel.show() }
     @objc private func quit() { onQuit() }
 }

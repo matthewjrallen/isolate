@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Added **Check for Updates…** and an Updates tab with Sparkle’s native update interface and automatic-update preferences.
+- Added signed update ZIPs, signed release notes and feeds, and release automation for a separate public downloads repository.
+- Updates wait for window restoration before Isolate quits.
+
 ## 0.2.0
 
 - Added a native Settings window with General and Permissions tabs, a Launch at Login toggle, and ⌘, while Isolate is active.
