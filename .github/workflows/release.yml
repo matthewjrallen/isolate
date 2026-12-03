@@ -1,0 +1,39 @@
+name: Release Isolate
+
+'on':
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - name: Check out the tagged source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Test, build, and verify the installers
+        run: ./Scripts/release.sh "$GITHUB_REF_NAME"
+
+      - name: Publish the GitHub Release
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release_dir="dist/releases/$GITHUB_REF_NAME"
+          base="Isolate-$GITHUB_REF_NAME-universal"
+          gh release create "$GITHUB_REF_NAME" \
+            "$release_dir/$base.dmg" \
+            "$release_dir/$base.zip" \
+            "$release_dir/SHA256SUMS.txt" \
+            --verify-tag --title "Isolate $GITHUB_REF_NAME" --notes-file Resources/ReleaseNotes.md
