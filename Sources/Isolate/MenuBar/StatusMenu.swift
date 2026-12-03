@@ -4,8 +4,11 @@ import AppKit
 final class StatusMenu: NSObject {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let menu = NSMenu()
-    private let loginItem = LaunchAtLogin()
-    private let onToggle: (Bool) -> Void
+    private let loginItem: LaunchAtLogin
+    private let permission: PermissionCompatibility
+    private let onToggle: () -> Void
+    private let onSettings: () -> Void
+    private let onLoginChange: () -> Void
     private let onQuit: () -> Void
     private var toggleItem: NSMenuItem!
     private var loginMenuItem: NSMenuItem!
@@ -16,8 +19,13 @@ final class StatusMenu: NSObject {
     var needsPermission = false { didSet { updatePresentation() } }
     var needsRestoreRetry = false { didSet { updatePresentation() } }
 
-    init(onToggle: @escaping (Bool) -> Void, onQuit: @escaping () -> Void) {
+    init(loginItem: LaunchAtLogin, permission: PermissionCompatibility, onToggle: @escaping () -> Void,
+         onSettings: @escaping () -> Void, onLoginChange: @escaping () -> Void, onQuit: @escaping () -> Void) {
+        self.loginItem = loginItem
+        self.permission = permission
         self.onToggle = onToggle
+        self.onSettings = onSettings
+        self.onLoginChange = onLoginChange
         self.onQuit = onQuit
         super.init()
 
@@ -26,6 +34,7 @@ final class StatusMenu: NSObject {
         menu.addItem(.separator())
         loginMenuItem = addItem("Launch at Login", action: #selector(toggleLogin))
         menu.addItem(.separator())
+        addItem("Settings…", action: #selector(showSettings)).keyEquivalent = ","
         aboutItem = addItem("About Isolate", action: #selector(showAbout))
         _ = addItem("Quit Isolate", action: #selector(quit))
 
@@ -58,11 +67,11 @@ final class StatusMenu: NSObject {
         }
         button.setAccessibilityLabel(label)
         if needsPermission {
-            let help = "Isolate needs Accessibility access. Use the right-click menu for details."
+            let help = permission.missingHelp
             button.setAccessibilityHelp(help)
             button.toolTip = help
         } else if needsRestoreRetry {
-            let help = "Some windows are still minimised. Show any hidden apps and click to retry."
+            let help = "Some windows are still minimised. \(permission.restoreHelp)"
             button.setAccessibilityHelp(help)
             button.toolTip = help
         } else {
@@ -80,12 +89,16 @@ final class StatusMenu: NSObject {
             menu.popUp(positioning: nil, at: NSPoint(x: button.bounds.minX, y: y), in: button)
             button.highlight(false)
         } else if !isBusy {
-            onToggle(false)
+            onToggle()
         }
     }
 
-    @objc private func toggleFromMenu() { onToggle(true) }
-    @objc private func toggleLogin() { loginItem.toggle() }
+    @objc private func toggleFromMenu() { onToggle() }
+    @objc private func toggleLogin() {
+        loginItem.toggle()
+        onLoginChange()
+    }
+    @objc private func showSettings() { onSettings() }
     @objc private func showAbout() { AboutPanel.show() }
     @objc private func quit() { onQuit() }
 }

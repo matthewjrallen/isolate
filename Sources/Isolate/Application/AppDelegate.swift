@@ -3,25 +3,73 @@ import AppKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let windowManager = WindowManager()
-    private let permissions = AccessibilityPermission(preferences: Preferences())
+    private let permission = WindowPermission()
+    private let loginItem = LaunchAtLogin()
     private var menuBar: StatusMenu?
+    private var settings: SettingsWindow?
+    private var settingsShortcut: Any?
     private var operation: Task<Void, Never>?
     private var isActive = false
     private var isTerminating = false
+    private var restartRequested = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         menuBar = StatusMenu(
-            onToggle: { [weak self] fromMenu in self?.toggle(fromMenu: fromMenu) },
+            loginItem: loginItem,
+            permission: permission.compatibility,
+            onToggle: { [weak self] in self?.toggle() },
+            onSettings: { [weak self] in self?.showSettings() },
+            onLoginChange: { [weak self] in self?.settings?.refresh() },
             onQuit: { NSApp.terminate(nil) }
         )
+        menuBar?.needsPermission = !permission.refresh()
+        permission.onTrustChanged = { [weak self] granted in self?.menuBar?.needsPermission = !granted }
+
+        settingsShortcut = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            guard NSApp.isActive, modifiers == .command, event.charactersIgnoringModifiers == "," else { return event }
+            self?.showSettings()
+            return nil
+        }
+
+        let preferences = Preferences()
+        if !preferences.hasSeenPermissionSetup {
+            preferences.hasSeenPermissionSetup = true
+            if !permission.isGranted { showSettings(.permissions) }
+        }
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        permission.refresh()
+        settings?.refresh()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        if let settingsShortcut { NSEvent.removeMonitor(settingsShortcut) }
+    }
+
+    private func showSettings(_ tab: SettingsTab? = nil) {
+        guard !isTerminating else { return }
+        if settings == nil {
+            settings = SettingsWindow(permission: permission, loginItem: loginItem) { [weak self] in
+                guard let self, !isTerminating else { return }
+                restartRequested = true
+                NSApp.terminate(nil)
+            }
+        }
+        settings?.present(tab: tab, pendingRestore: isActive && !permission.refresh())
     }
 
     private var frontmostPID: pid_t? {
         NSWorkspace.shared.frontmostApplication?.processIdentifier
     }
 
-    private func toggle(fromMenu: Bool) {
+    private func toggle() {
         guard operation == nil, !isTerminating else { return }
+        guard permission.refresh() else {
+            showSettings(.permissions)
+            return
+        }
 
         let pid = frontmostPID
         let wasRestoring = isActive
@@ -31,23 +79,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             isActive = result.isActive
             menuBar?.isActive = result.isActive
             menuBar?.needsRestoreRetry = wasRestoring && result.pendingCount > 0
+            settings?.updatePendingRestore(wasRestoring && result.pendingCount > 0)
             defer {
                 operation = nil
                 menuBar?.isBusy = false
             }
             guard !isTerminating else { return }
 
-            permissions.update(trusted: !result.permissionRequired)
-            menuBar?.needsPermission = result.permissionRequired
+            permission.refresh()
             if result.permissionRequired {
-                permissions.explain(fromMenu: fromMenu, pendingRestoration: result.pendingCount > 0)
+                showSettings(.permissions)
             }
         }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !isTerminating else { return .terminateLater }
-        guard isActive || operation != nil else { return .terminateNow }
+        guard isActive || operation != nil || restartRequested else { return .terminateNow }
 
         isTerminating = true
         let inFlight = operation
@@ -57,25 +105,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let result = await windowManager.restore(frontmostPID: frontmostPID)
             isActive = result.isActive
             menuBar?.isActive = result.isActive
-            menuBar?.needsPermission = result.permissionRequired
+            permission.refresh()
             menuBar?.needsRestoreRetry = result.pendingCount > 0
 
-            let shouldQuit = result.pendingCount == 0 || confirmQuit(with: result)
+            let shouldQuit: Bool
+            if restartRequested {
+                shouldQuit = await restart(afterRestoring: result)
+            } else {
+                shouldQuit = result.pendingCount == 0 || confirmQuit(with: result)
+            }
             if !shouldQuit {
                 isTerminating = false
+                restartRequested = false
                 menuBar?.isBusy = false
+                if result.permissionRequired { showSettings(.permissions) }
             }
             sender.reply(toApplicationShouldTerminate: shouldQuit)
         }
         return .terminateLater
     }
 
+    private func restart(afterRestoring result: WindowManager.Report) async -> Bool {
+        if result.pendingCount > 0 {
+            let alert = NSAlert()
+            alert.messageText = "Restore your windows before restarting"
+            alert.informativeText = recoveryHelp(for: result)
+            alert.runModal()
+            return false
+        }
+
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        configuration.activates = false
+        do {
+            _ = try await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration)
+            return true
+        } catch {
+            let alert = NSAlert(error: error)
+            alert.messageText = "Couldn’t restart Isolate"
+            alert.runModal()
+            return false
+        }
+    }
+
+    private func recoveryHelp(for result: WindowManager.Report) -> String {
+        result.permissionRequired ? permission.compatibility.recoveryHelp : permission.compatibility.restoreHelp
+    }
+
     private func confirmQuit(with result: WindowManager.Report) -> Bool {
         let alert = NSAlert()
         alert.messageText = "Quit with windows still minimised?"
-        alert.informativeText = result.permissionRequired
-            ? "Keep Isolate open, allow Accessibility access in System Settings, then retry."
-            : "Keep Isolate open and show any apps you’ve hidden, then retry."
+        alert.informativeText = recoveryHelp(for: result)
         alert.addButton(withTitle: "Keep Isolate Open")
         alert.addButton(withTitle: "Quit Anyway")
         NSApp.activate()
