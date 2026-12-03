@@ -25,14 +25,22 @@ Isolate releases use ad hoc signing and are distributed without Apple notarisati
 
 ### Update or uninstall
 
-- **Install the first Sparkle-enabled release** — Download Isolate 0.3.0 once it is available, quit your existing copy, and replace it in Applications using Finder. Earlier versions use manual installation. If macOS asks for permission again, use **Isolate Settings → Permissions** to approve the new copy.
+- **Upgrading from 0.2.0 or earlier** — Quit your existing copy and replace it in Applications using the latest download. If macOS asks for permission again, use **Isolate Settings → Permissions** to approve the new copy.
 - **Uninstall** — Turn off **Launch at Login** and choose **Quit Isolate**. Move Isolate from Applications to the Bin and remove its entry from the permission pane listed below.
 
 ## Use Isolate
 
 1. Focus an app window and left-click the viewfinder in the menu bar. The centre dot indicates that Isolate is active.
 2. Left-click again to restore the windows Isolate minimised. A window opened while isolation is active stays available.
-3. Right-click the icon and choose **Settings…** to configure **Launch at Login** or check **Permissions**. Press **⌘,** while Isolate is active to reopen Settings. The right-click menu also lets you toggle isolation, check **About Isolate**, and quit. A dash next to **Launch at Login** means macOS needs approval in **System Settings → General → Login Items**. [Apple’s Service Management documentation](https://developer.apple.com/documentation/servicemanagement/smappservice)
+3. Right-click the icon and choose **Settings…** to configure **Launch at Login**, set a shortcut, or check **Permissions**. Press **⌘,** while Isolate is active to reopen Settings. The right-click menu also lets you toggle isolation, check **About Isolate**, and quit. A dash next to **Launch at Login** means macOS needs approval in **System Settings → General → Login Items**. [Apple’s Service Management documentation](https://developer.apple.com/documentation/servicemanagement/smappservice)
+
+### Global keyboard shortcut
+
+Open **Settings → Shortcuts**, click **Toggle Isolate**, then press your preferred key combination. The field is empty until you record a shortcut. Press and release the shortcut from another app to isolate or restore windows while keeping that app focused. The right-click menu shows the active shortcut beside **Activate Isolate** or **Restore All Windows**.
+
+To change the shortcut, click the field and record another combination. Press **Esc** to cancel recording, or use the field’s clear button to disable the shortcut. The app remembers your choice across restarts and updates. The shortcut uses the existing window management permission and requires no additional permission.
+
+Hyperkey works as the four standard modifiers **⌃⌥⇧⌘**. For example, record **⌃⌥⇧⌘I**, **⌃⌥⇧⌘Space**, or **⌃⌥⇧⌘W**. You can press the four modifiers directly or use a remapper such as Hyperkey by Ryan Hanson, Karabiner-Elements, BetterTouchTool, or Raycast.
 
 ### Software updates
 
@@ -60,11 +68,12 @@ The tab checks `AXIsProcessTrusted()` when it opens, when apps switch, and once 
 | --- | --- |
 | `Sources/Isolate/Application` | App lifecycle, operation coordination and restore on quit |
 | `Sources/Isolate/MenuBar`, `Sources/Isolate/Views` | Native status item, context menu and About panel |
-| `Sources/Isolate/Permissions`, `Sources/Isolate/Preferences` | Version-aware permission guidance, local preferences and Launch at Login |
+| `Sources/Isolate/Permissions`, `Sources/Isolate/Preferences` | Version-aware permission guidance, shortcut registration, and local preferences |
 | `Sources/Isolate/WindowManagement` | Window discovery, Accessibility calls and isolation state on a serial background queue |
 | `Sources/Isolate/Updates` | Sparkle controller, update preferences and safe termination policy |
 | `Resources`, `Scripts` | Bundle metadata, Finder layout, icon generation, and build, test and release scripts |
-| `Tests/IsolateTests` | Session and window-matching tests |
+| `Tests/IsolateTests` | Tests for shortcuts, isolation, window matching, permissions, and updates |
+| `Vendor/KeyboardShortcuts` | Pinned KeyboardShortcuts source with standalone toolchain compatibility changes |
 | `.github/workflows/release.yml` | Builds, validates and publishes a release when a version tag is pushed |
 
 ## Known limitations
@@ -78,12 +87,13 @@ The tab checks `AXIsProcessTrusted()` when it opens, when apps switch, and once 
 
 - **A rebuild asks for access again.** Ad hoc signatures identify a specific build. A changed binary or bundle, or a move to another path, can invalidate the existing permission entry. Quit the old copy, remove its stale entry in Privacy & Security, then open the installed copy and follow **Settings → Permissions**. Keep one installed copy at a stable path. [Apple’s code signing requirements](https://developer.apple.com/documentation/Technotes/tn3127-inside-code-signing-requirements?changes=_3)
 - **Clicking leaves the icon inactive.** Focus a visible, standard window. If two windows from its app have identical bounds, move one slightly and retry. Right-click **Activate Isolate** to check for permission guidance.
+- **A shortcut is rejected or does nothing.** Check **Settings → Shortcuts**. Isolate blocks known macOS shortcuts and flags combinations macOS cannot register. Choose another combination or free the shortcut in **System Settings → Keyboard → Keyboard Shortcuts**. Some third-party apps and remappers intercept keys without reporting a registration conflict. Check their assignments and record an unused combination.
 - **Isolate is missing after login.** Launch the installed copy and check **Launch at Login** and **System Settings → General → Login Items**. If you moved or re-signed the app, toggle registration again from the installed copy.
 - **The build fails at SDK or tool discovery.** Check the active developer directory and SDK under Developer builds. To check the signature of a local bundle, use `codesign --verify --strict --verbose=2 dist/Isolate.app`.
 
 ## Developer builds
 
-Use Apple’s Command Line Tools or Xcode with Swift 6 and the macOS 15 SDK or later. Verify the selected toolchain with `xcode-select -p`, `swift --version`, and `xcrun --sdk macosx --show-sdk-version`. If the standalone tools are missing, request Apple’s installer with `xcode-select --install`.
+Use Apple’s standalone Command Line Tools with Swift 6.2 or later. Verify the selected toolchain with `xcode-select -p`, `swift --version`, and `xcrun --sdk macosx --show-sdk-version`. If the standalone tools are missing, request Apple’s installer with `xcode-select --install`.
 
 ```sh
 swift package resolve
@@ -100,7 +110,7 @@ Developers can also install the local build with `./Scripts/install.sh` and laun
 ./Scripts/release.sh
 ```
 
-The script runs the tests and builds the Universal app with its Sparkle framework and helpers. It validates code signatures and architecture slices, mounts the DMG, extracts the ZIP, and rechecks the app in each. The bundle, DMG, ZIP, and `SHA256SUMS.txt` appear under `dist/releases/v<version>/`. To verify both downloads, save them next to `SHA256SUMS.txt` and run `shasum -a 256 -c SHA256SUMS.txt` from that folder.
+The script runs the tests and builds the Universal app with Sparkle, the shortcut recorder’s localisation bundle, and both licences. It validates code signatures and architecture slices, mounts the DMG, extracts the ZIP, and rechecks the app in each. The bundle, DMG, ZIP, and `SHA256SUMS.txt` appear under `dist/releases/v<version>/`. To verify both downloads, save them next to `SHA256SUMS.txt` and run `shasum -a 256 -c SHA256SUMS.txt` from that folder.
 
 `Resources/InstallerLayout.dsstore` holds the DMG’s Finder window size and icon positions. To change the layout, arrange the app and Applications shortcut on a writable staging volume in Finder, close the window, and copy that volume’s `.DS_Store` to the fixture. The release script applies it without launching Finder on the build machine. To add Developer ID distribution later, sign with hardened runtime in `Scripts/build.sh`, then notarise and staple before packaging in `Scripts/release.sh`.
 
@@ -123,12 +133,12 @@ GitHub Actions signs the update ZIP and appcast for a stable `v*` tag that match
 ./Scripts/test.sh
 ```
 
-The automated tests cover isolation state, window matching, permission version boundaries, updater configuration and the update quit policy. The [isolated update test](docs/SoftwareUpdates.md#test-an-update-safely) exercises Sparkle with a signed loopback feed and temporary bundles. The checklist below covers behaviour that requires a graphical macOS session. In particular, the requesting-app picker, the optional per-app grant, and any restart requirement still need testing on macOS 27.3 or later.
+The automated tests cover isolation state, window matching, permission version boundaries, updater configuration, the update quit policy, shortcut preferences, registration conflicts, and four-modifier events. The isolated update test verifies shortcut preference retention using a signed loopback feed and temporary bundles. The checklist below covers behaviour that requires a graphical macOS session. In particular, the requesting-app picker, the optional per-app grant, and any restart requirement still need testing on macOS 27.3 or later. [Isolated update test](docs/SoftwareUpdates.md#test-an-update-safely)
 
 - [ ] Download the DMG and ZIP from GitHub. Inspect the DMG layout in Finder and drag the app to Applications. Extract the ZIP with Archive Utility and verify it can be installed the same way.
 - [ ] Open the downloaded app from Applications and check the Gatekeeper flow. Repeat startup on an Intel Mac and on macOS 15 when available.
 - [ ] Launch a fresh installed copy without permission and verify that Permissions opens once. Close it and relaunch, then click to isolate and verify that Permissions reopens without moving windows or displaying a system prompt.
-- [ ] Open Settings from the context menu and with **⌘,** while Isolate is active. Check there is one fixed-size window, all three tabs work, the menu bar icon and About stay available, and no Dock icon appears. Verify light and dark mode.
+- [ ] Open Settings from the context menu and with **⌘,** while Isolate is active. Check there is one fixed-size window, all four tabs work, and no Dock icon appears. Verify light and dark mode and open both licence links in **About Isolate**.
 - [ ] Use **Check for Updates…** in both places. Verify the installed version, consent and automatic-install toggles, native up-to-date and error dialogs, release notes, defer or skip, and the Release History link. Test a real update while there are minimised windows and check Accessibility and Launch at Login after relaunch.
 - [ ] On macOS 15–26 and 27.0–27.2, click the permission button and confirm it opens the matching pane. Drag the icon into the list from both installation locations. Test **Show in Finder** and confirm that the dragged file is the same `.app`.
 - [ ] On macOS 27.3 or later, test a clean install, an existing grant, and the Privacy & Security fallback. Pick Isolate and limit it to one app. Check that it manages that app, leaves unapproved apps alone, and recovers from denial without requesting full-device access.
@@ -146,3 +156,19 @@ The automated tests cover isolation state, window matching, permission version b
 - [ ] Quit while active, including during an in-progress toggle. Verify that affected windows restore before Isolate exits.
 - [ ] On the installed copy, enable Launch at Login, sign out and in, and verify Isolate launches. Repeat after disabling it.
 - [ ] Check both icon states in light and dark mode. Inspect Activity Monitor while idle and during toggles for sustained CPU use or growth across repeated sessions.
+
+### Manual shortcut checks
+
+- [ ] With window management allowed, record an unused conventional shortcut such as **⌃⌥I**. From another app with several open windows, hold it through the key repeat delay and release it. Verify a single toggle, the focused window still accepting typing, and the icon, tooltip count and **Restore All Windows** menu item updating. Press it again to restore the windows. Repeat with Isolate’s context menu open and verify one toggle.
+- [ ] Record **⌃⌥⇧⌘I**, **⌃⌥⇧⌘Space**, and **⌃⌥⇧⌘W** with the physical modifiers, then with each available remapper configured to emit all four modifiers. Verify that each combination records with the expected glyphs and toggles from another app. Clear any conflicting assignments in the remapper first.
+- [ ] Begin recording with a shortcut already set. Verify typing the current combination into the recorder does not toggle isolation. Start another recording and press **Esc** to keep the current choice. Record a replacement and confirm the old key stops working immediately. Quit and relaunch to verify the replacement. Use the clear button to remove it, then verify the menu label and the normal icon click.
+- [ ] Try a known system shortcut such as **⌘Space** with Spotlight enabled, and a combination registered globally by another app. Verify the system warning and the registration error, respectively. For the latter, verify the unavailable shortcut is absent from the menu and that an unused combination works immediately.
+- [ ] From a copy without window management permission, record a free shortcut and press it from another app. Verify **Permissions** opens without moving windows and that the shortcut requires no Input Monitoring grant.
+- [ ] Record a shortcut, install a signed Sparkle update, and confirm the shortcut still works after relaunch. During the update and during termination, verify the shortcut cannot start a new isolation operation.
+
+## Credits & Acknowledgements
+
+- [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) by [Sindre Sorhus](https://sindresorhus.com) provides global shortcut registration and recording.
+- [Sparkle](https://sparkle-project.org) by the Sparkle Project provides signed software updates.
+
+See **About Isolate** in the app or [Third-party licences](THIRD_PARTY_LICENSES.md) for the full notices.

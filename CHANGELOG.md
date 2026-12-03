@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Added an optional global shortcut in **Settings → Shortcuts** for isolating and restoring windows, including support for all four Hyperkey modifiers.
+- Added shortcut conflict feedback and display in the menu bar context menu.
+- Added acknowledgements and licence links for KeyboardShortcuts and Sparkle in **About Isolate**.
+
 ## 0.3.0
 
 - Added **Check for Updates…** and an Updates tab with Sparkle’s native update interface and automatic-update preferences.

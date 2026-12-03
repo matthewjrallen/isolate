@@ -43,8 +43,14 @@ check_app() {
     local executable="$app/Contents/MacOS/Isolate"
     local plist="$app/Contents/Info.plist"
     local arch built_minimum
+    local shortcut_resources="$app/Contents/Resources/KeyboardShortcuts_KeyboardShortcuts.bundle"
 
     [[ -x "$executable" && -s "$app/Contents/Resources/Isolate.icns" ]] || fail "Incomplete app bundle at $app"
+    [[ -s "$shortcut_resources/Contents/Resources/en.lproj/Localizable.strings" ||
+       -s "$shortcut_resources/en.lproj/Localizable.strings" ]] ||
+        fail "Missing shortcut recorder resources at $app"
+    /usr/bin/cmp Vendor/KeyboardShortcuts/license "$app/Contents/Resources/KeyboardShortcuts-LICENSE.txt" ||
+        fail "Missing original KeyboardShortcuts licence at $app"
     [[ $(plist_value CFBundleShortVersionString "$plist") == "$version" &&
        $(plist_value LSMinimumSystemVersion "$plist") == "$minimum_os" &&
        $(plist_value LSUIElement "$plist") == true ]] || fail "Unexpected app metadata at $app"

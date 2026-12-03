@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 enum SettingsTab: Hashable {
-    case general, permissions, updates
+    case general, permissions, shortcuts, updates
 }
 
 @Observable
@@ -34,7 +34,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private let permission: WindowPermission
     private let state: SettingsState
 
-    init(permission: WindowPermission, loginItem: LaunchAtLogin, updates: SoftwareUpdates, onRestart: @escaping () -> Void) {
+    init(permission: WindowPermission, loginItem: LaunchAtLogin, updates: SoftwareUpdates,
+         shortcut: ToggleShortcut, onRestart: @escaping () -> Void) {
         self.permission = permission
         state = SettingsState(loginItem: loginItem)
         super.init(window: nil)
@@ -49,7 +50,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         panel.hidesOnDeactivate = false
         panel.delegate = self
         panel.contentViewController = NSHostingController(rootView: SettingsView(
-            state: state, permission: permission, updates: updates, onRestart: onRestart,
+            state: state, permission: permission, updates: updates, shortcut: shortcut, onRestart: onRestart,
             updateWindowLevel: { [weak self] in self?.updateWindowLevel() }
         ))
         panel.setContentSize(NSSize(width: 490, height: 430))

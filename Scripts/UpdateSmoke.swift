@@ -1,6 +1,7 @@
 // The shipping app uses Sparkle's native UI. This driver makes choices only for
 // a temporary test bundle and reports whether Sparkle actually replaced it.
 import AppKit
+import Carbon.HIToolbox
 import Sparkle
 
 @MainActor
@@ -54,6 +55,9 @@ struct Smoke {
               let defaults = UserDefaults(suiteName: identifier) else { fail("Expected an isolated update fixture.") }
 
         let scenario = arguments[2]
+        // Seed the KeyboardShortcuts preferences for the fixture's temporary bundle identifier.
+        let shortcutKey = "KeyboardShortcuts_toggleIsolate"
+        let shortcut = "{\"carbonKeyCode\":\(kVK_F18),\"carbonModifiers\":\(controlKey | optionKey | shiftKey | cmdKey)}"
         let originalBuild = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String
         let driver = TestDriver(install: scenario == "install" || scenario == "invalid-archive")
         let updater = SPUUpdater(hostBundle: bundle, applicationBundle: bundle, userDriver: driver, delegate: nil)
@@ -69,6 +73,7 @@ struct Smoke {
         do {
             if scenario == "install" {
                 defaults.set("retained", forKey: "IsolateUpdateTestPreference")
+                defaults.set(shortcut, forKey: shortcutKey)
                 defaults.set(true, forKey: "hasSeenPermissionSetup")
                 defaults.set(false, forKey: "SUEnableAutomaticChecks")
                 let options = NSWorkspace.OpenConfiguration()
@@ -89,8 +94,8 @@ struct Smoke {
             switch (scenario, driver.outcome) {
             case ("probe", .available) where driver.sawReleaseNotes:
                 print("Sparkle found the newer version and its signed embedded release notes.")
-            case ("current", .current):
-                print("Sparkle reported that the installed build is current.")
+            case ("current", .current) where defaults.string(forKey: shortcutKey) == shortcut:
+                print("Sparkle reported that the installed build is current. The shortcut preference survived in the updated bundle’s domain.")
             case ("invalid-archive", .failed(let error)) where error.domain == SUSparkleErrorDomain && error.code == 4005:
                 print("Sparkle rejected the modified archive before extraction.")
             case ("network", .failed(let error)) where error.domain == SUSparkleErrorDomain && error.code == 2001:
@@ -106,14 +111,15 @@ struct Smoke {
                       new?.processIdentifier != original?.processIdentifier,
                       let originalNumber = originalBuild.flatMap(Int.init),
                       let updatedBuild = plist?["CFBundleVersion"] as? String, Int(updatedBuild) == originalNumber + 1,
-                      defaults.string(forKey: "IsolateUpdateTestPreference") == "retained" else {
+                      defaults.string(forKey: "IsolateUpdateTestPreference") == "retained",
+                      UserDefaults(suiteName: identifier)?.string(forKey: shortcutKey) == shortcut else {
                     fail("Sparkle did not replace and relaunch the test bundle with its preferences intact.")
                 }
                 if let new {
                     _ = new.terminate()
                     for _ in 0..<30 where !new.isTerminated { try await Task.sleep(for: .milliseconds(100)) }
                 }
-                print("Sparkle installed build \(updatedBuild) over build \(originalNumber), relaunched Isolate, and preserved its preferences.")
+                print("Sparkle installed build \(updatedBuild) over build \(originalNumber), relaunched Isolate, and preserved its shortcut preferences.")
             case (_, .failed(let error)):
                 fail("\(scenario) failed: \(error.domain) \(error.code) \(error.localizedDescription) \(error.localizedFailureReason ?? "")")
             default:

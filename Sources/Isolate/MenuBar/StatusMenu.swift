@@ -6,6 +6,7 @@ final class StatusMenu: NSObject {
     private let menu = NSMenu()
     private let loginItem: LaunchAtLogin
     private let permission: PermissionCompatibility
+    private let shortcut: ToggleShortcut
     private let onToggle: () -> Void
     private let onSettings: () -> Void
     private let onCheckForUpdates: () -> Void
@@ -18,15 +19,17 @@ final class StatusMenu: NSObject {
     private var checkForUpdatesItem: NSMenuItem!
 
     var isActive = false { didSet { updatePresentation() } }
+    var minimisedCount = 0 { didSet { updatePresentation() } }
     var isBusy = false { didSet { updatePresentation() } }
     var needsPermission = false { didSet { updatePresentation() } }
     var needsRestoreRetry = false { didSet { updatePresentation() } }
 
-    init(loginItem: LaunchAtLogin, permission: PermissionCompatibility, onToggle: @escaping () -> Void,
+    init(loginItem: LaunchAtLogin, permission: PermissionCompatibility, shortcut: ToggleShortcut, onToggle: @escaping () -> Void,
          onSettings: @escaping () -> Void, onLoginChange: @escaping () -> Void,
          onCheckForUpdates: @escaping () -> Void, canCheckForUpdates: @escaping () -> Bool, onQuit: @escaping () -> Void) {
         self.loginItem = loginItem
         self.permission = permission
+        self.shortcut = shortcut
         self.onToggle = onToggle
         self.onSettings = onSettings
         self.onLoginChange = onLoginChange
@@ -60,7 +63,9 @@ final class StatusMenu: NSObject {
     }
 
     private func updatePresentation() {
-        toggleItem.title = isActive ? "Deactivate Isolate" : "Activate Isolate"
+        let title = isActive ? "Restore All Windows" : "Activate Isolate"
+        // The global registration handles the keys, including while the menu is tracking.
+        toggleItem.title = shortcut.registered.map { "\(title)    \($0)" } ?? title
         toggleItem.isEnabled = !isBusy
         loginMenuItem.isEnabled = !isBusy
         aboutItem.isEnabled = !isBusy
@@ -83,19 +88,27 @@ final class StatusMenu: NSObject {
             button.toolTip = help
         } else {
             button.setAccessibilityHelp("Click to toggle window isolation. Right-click for more options.")
-            button.toolTip = label
+            if isActive {
+                let windows = minimisedCount == 1 ? "window" : "windows"
+                button.toolTip = "\(label), \(minimisedCount) \(windows) minimised"
+            } else {
+                button.toolTip = label
+            }
         }
     }
 
     @objc private func statusItemClicked() {
         guard let button = statusItem.button else { return }
         if NSApp.currentEvent?.type == .rightMouseUp || NSApp.currentEvent?.modifierFlags.contains(.control) == true {
+            shortcut.refresh()
+            updatePresentation()
             loginMenuItem.state = loginItem.menuState
             checkForUpdatesItem.isEnabled = canCheckForUpdates()
             let y = button.isFlipped ? button.bounds.maxY : button.bounds.minY
             button.highlight(true)
             menu.popUp(positioning: nil, at: NSPoint(x: button.bounds.minX, y: y), in: button)
             button.highlight(false)
+            shortcut.refresh()
         } else if !isBusy {
             onToggle()
         }

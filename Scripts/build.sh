@@ -11,7 +11,7 @@ fi
 
 if ! /usr/bin/xcrun --find swift >/dev/null 2>&1 ||
    ! /usr/bin/xcrun --sdk macosx --show-sdk-path >/dev/null 2>&1; then
-    printf 'Apple Command Line Tools with Swift 6 and the macOS 15 SDK or newer are required. See README.md.\n' >&2
+    printf 'Apple Command Line Tools with Swift 6.2 or newer are required. See README.md.\n' >&2
     exit 1
 fi
 
@@ -56,6 +56,9 @@ fi
 /usr/bin/install -m 644 Resources/Info.plist "$app/Contents/Info.plist"
 /usr/bin/ditto "$sparkle_source" "$framework"
 /usr/bin/install -m 644 "$sparkle_package/LICENSE" "$app/Contents/Resources/Sparkle-LICENSE.txt"
+shortcut_bundle=KeyboardShortcuts_KeyboardShortcuts.bundle
+/usr/bin/ditto "$binary_dir/$shortcut_bundle" "$app/Contents/Resources/$shortcut_bundle"
+/usr/bin/install -m 644 Vendor/KeyboardShortcuts/license "$app/Contents/Resources/KeyboardShortcuts-LICENSE.txt"
 /usr/bin/swift Scripts/GenerateIcon.swift "$stage/Isolate.iconset"
 /usr/bin/iconutil --convert icns --output "$app/Contents/Resources/Isolate.icns" "$stage/Isolate.iconset"
 

@@ -6,6 +6,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let permission = WindowPermission()
     private let loginItem = LaunchAtLogin()
     private let updates = SoftwareUpdates()
+    private lazy var shortcut = ToggleShortcut { [weak self] in
+        guard let self, !updates.updateMayInstall else { return }
+        toggle()
+    }
     private var menuBar: StatusMenu?
     private var settings: SettingsWindow?
     private var settingsShortcut: Any?
@@ -18,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBar = StatusMenu(
             loginItem: loginItem,
             permission: permission.compatibility,
+            shortcut: shortcut,
             onToggle: { [weak self] in self?.toggle() },
             onSettings: { [weak self] in self?.showSettings() },
             onLoginChange: { [weak self] in self?.settings?.refresh() },
@@ -41,21 +46,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if !permission.isGranted { showSettings(.permissions) }
         }
         updates.start()
+        shortcut.start()
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
         permission.refresh()
+        shortcut.refresh()
         settings?.refresh()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        shortcut.stop()
         if let settingsShortcut { NSEvent.removeMonitor(settingsShortcut) }
     }
 
     private func showSettings(_ tab: SettingsTab? = nil) {
         guard !isTerminating else { return }
+        shortcut.refresh()
         if settings == nil {
-            settings = SettingsWindow(permission: permission, loginItem: loginItem, updates: updates) { [weak self] in
+            settings = SettingsWindow(permission: permission, loginItem: loginItem, updates: updates, shortcut: shortcut) { [weak self] in
                 guard let self, !isTerminating else { return }
                 if updates.updateMayInstall {
                     let alert = NSAlert()
@@ -89,6 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let result = await windowManager.toggle(frontmostPID: pid)
             isActive = result.isActive
             menuBar?.isActive = result.isActive
+            menuBar?.minimisedCount = result.pendingCount
             menuBar?.needsRestoreRetry = wasRestoring && result.pendingCount > 0
             settings?.updatePendingRestore(wasRestoring && result.pendingCount > 0)
             defer {
@@ -106,9 +116,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !isTerminating else { return .terminateLater }
+        isTerminating = true
         guard isActive || operation != nil || restartRequested else { return .terminateNow }
 
-        isTerminating = true
         let inFlight = operation
         Task {
             await inFlight?.value
@@ -116,6 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let result = await windowManager.restore(frontmostPID: frontmostPID)
             isActive = result.isActive
             menuBar?.isActive = result.isActive
+            menuBar?.minimisedCount = result.pendingCount
             permission.refresh()
             menuBar?.needsRestoreRetry = result.pendingCount > 0
 

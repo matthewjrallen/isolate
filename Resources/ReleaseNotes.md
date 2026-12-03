@@ -1,12 +1,12 @@
-Isolate is a native macOS menu bar utility. Click the viewfinder to keep the focused window and minimise other eligible windows. Click again to restore them. The right-click menu includes Launch at Login, About Isolate, and Quit.
+Isolate is a native macOS menu bar utility. Click the viewfinder to keep the focused window and minimise other eligible windows. Click again to restore them, or use a shortcut you choose.
 
 This Universal build supports Apple silicon and Intel Macs running macOS 15 or later.
 
-### What’s new in 0.3.0
+### What’s new in 0.4.0
 
-- Use **Check for Updates…** in the menu bar or **Settings → Updates** to install signed updates with Sparkle.
-- **Settings → Updates** shows your installed version and lets you opt into automatic checks and installation. Automatic installation starts off.
-- Isolate restores minimised windows before an update can quit the app.
+- Record a global shortcut under **Settings → Shortcuts**. Use a conventional shortcut or all four Hyperkey modifiers, such as **⌃⌥⇧⌘I**. The field starts empty and you can clear it at any time.
+- The menu bar context menu shows your active shortcut beside **Activate Isolate** or **Restore All Windows**.
+- **About Isolate** includes acknowledgements and licence links for KeyboardShortcuts and Sparkle.
 
 ### Install from Finder
 
