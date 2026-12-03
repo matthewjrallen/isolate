@@ -20,13 +20,12 @@ final class SettingsState {
 
     func refreshLoginItem() { loginState = loginItem.menuState }
 
-    func setLaunchAtLogin(_ enabled: Bool) {
-        guard enabled != (loginItem.menuState != .off) else {
+    var launchesAtLogin: Bool {
+        get { loginState != .off }
+        set {
+            if newValue != (loginItem.menuState != .off) { loginItem.toggle() }
             refreshLoginItem()
-            return
         }
-        loginItem.toggle()
-        refreshLoginItem()
     }
 }
 

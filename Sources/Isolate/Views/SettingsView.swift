@@ -35,9 +35,7 @@ struct SettingsView: View {
 
     private var general: some View {
         Form {
-            Toggle("Launch at Login", isOn: Binding(
-                get: { state.loginState != .off }, set: state.setLaunchAtLogin
-            ))
+            Toggle("Launch at Login", isOn: $state.launchesAtLogin)
             if state.loginState == .mixed {
                 LabeledContent("Approval required") {
                     Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
