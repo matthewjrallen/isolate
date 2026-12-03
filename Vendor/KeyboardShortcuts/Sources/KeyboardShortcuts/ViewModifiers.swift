@@ -92,6 +92,10 @@ private struct GlobalKeyboardShortcutViewModifier: ViewModifier {
 
 	let name: KeyboardShortcuts.Name
 
+	init(name: KeyboardShortcuts.Name) {
+		self.name = name
+	}
+
 	func body(content: Content) -> some View {
 		content
 			.keyboardShortcut(isRecorderActive.wrappedValue ? nil : name.shortcut?.toSwiftUI)
